@@ -7,9 +7,11 @@
   <meta name="apple-mobile-web-app-title" content="Blue Meadow Rush">
   <meta name="theme-color" content="#2b3fd1">
   <title>Blue Meadow Rush</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <canvas id="backdrop"></canvas>
   <div id="wrap">
     <div id="stage">
       <canvas id="game" width="480" height="240"></canvas>
@@ -39,29 +41,36 @@
     </div>
     <div class="card">
       <h1>Blue Meadow Rush</h1>
-      <input id="name" maxlength="12" placeholder="Your bubble name">
-      <div class="label">Pick your colour</div>
-      <div class="colors" id="colors">
-        <button data-color="0" aria-label="Pink"></button>
-        <button data-color="1" aria-label="Royal blue"></button>
-        <button data-color="2" aria-label="Green"></button>
-        <button data-color="3" aria-label="Gold"></button>
+      <div class="cols">
+        <div class="col">
+          <input id="name" maxlength="12" placeholder="Your bubble name">
+          <div class="label">Pick your colour</div>
+          <div class="colors" id="colors">
+            <button data-color="0" aria-label="Pink"></button>
+            <button data-color="1" aria-label="Royal blue"></button>
+            <button data-color="2" aria-label="Green"></button>
+            <button data-color="3" aria-label="Gold"></button>
+          </div>
+          <button id="solo" class="big">Play solo</button>
+          <div class="split">
+            <button id="host">Host a game</button>
+            <label class="check"><input type="checkbox" id="public" checked> public</label>
+          </div>
+        </div>
+        <div class="col">
+          <button id="browse">Browse public games</button>
+          <div id="lobbies"></div>
+          <div class="split">
+            <input id="code" maxlength="6" placeholder="CODE">
+            <button id="join">Join</button>
+          </div>
+          <p id="status"></p>
+        </div>
       </div>
-      <button id="solo" class="big">Play solo</button>
-      <div class="split">
-        <button id="host">Host a game</button>
-        <label class="check"><input type="checkbox" id="public" checked> public</label>
-      </div>
-      <button id="browse">Browse public games</button>
-      <div id="lobbies"></div>
-      <div class="split">
-        <input id="code" maxlength="6" placeholder="CODE">
-        <button id="join">Join</button>
-      </div>
-      <p id="status"></p>
     </div>
   </div>
 
+  <script src="js/backdrop.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/net.js"></script>
   <script src="js/game.js"></script>

@@ -15,12 +15,16 @@ Repo **Settings → Pages → Build and deployment → Source: Deploy from a bra
 Open the game and tap **Play solo**. No connection needed.
 
 ## Multiplayer
-Multiplayer runs on our own game server in `server/` (see `server/README.md`). Set its address as `SERVER_URL` in `js/net.js`.
 - **Host a game**: makes a room with a 5-letter code. Tick **public** to list it under **Browse public games**, or leave it off for a private game.
 - **Join**: type the code, pick a public game, or open an invite link (`…/?join=CODE` or `join.html?r=CODE`).
 - Up to 6 players. The host runs the game; everyone else gets the same world and moves their own bubble straight away.
 - If the host leaves or drops off, the room closes for everyone.
 - No chat or voice. Share a code or link with the friends you know.
+
+## Rules
+- Each player starts a stage with 3 tries (hearts). Lose them all and it's game over: tap or press R to start again from the first stage.
+- Each stage has 90 seconds. With 30 seconds left, every enemy starts chasing the nearest player, across any platform.
+- Floating power-up bubbles: **ice** slows the enemies for 6 seconds, **clock** adds 10 seconds, **heart** adds a try.
 
 ## Controls
 

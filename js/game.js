@@ -9,12 +9,25 @@
 
   const T = 16;             // tile size (logical px)
   const VW = 480, VH = 240; // logical viewport = canvas size
-  const STEP = 1000 / 60;   // fixed physics step
+  const STEP = 1000 / 60;   // fixed physics step (60 per second)
   const SNAP_HZ = 20;       // host snapshots per second (relays are shared, keep it modest)
   const INTERP_MS = 100;    // clients draw other players this far in the past (smooth)
   const INPUT_HEARTBEAT = 50;
 
+  const MAX_TRIES = 3;            // each player starts a stage with 3 tries (bubbles)
+  const MAX_LIVES = 5;            // hearts can add tries, up to this many
+  const STAGE_FRAMES = 90 * 60;   // 90 seconds per stage
+  const CHASE_FRAMES = 30 * 60;   // with 30 seconds left, every enemy starts chasing
+  const CHASE_SPEED = 0.9;        // quick, but still dodgeable (walking 0.5, running 1.9)
+  const ICE_FRAMES = 6 * 60;      // ice bubble: enemies slowed for 6 seconds
+  const ICE_SLOW = 0.35;
+  const CLOCK_FRAMES = 10 * 60;   // clock bubble: +10 seconds
+  const ITEM_KINDS = ['ice', 'clock', 'heart'];
+  const ITEM_COLORS = { ice: '#9fe8ff', clock: '#ffd166', heart: '#ff6fb5' };
+
   const canvas = document.getElementById('game');
+  // Arcade pixel font for the game screen (falls back to monospace until it loads)
+  if (document.fonts) document.fonts.load('8px "Press Start 2P"').catch(() => {});
   const ctx = canvas.getContext('2d');
 
   // Bubble characters the players can pick: pink, royal blue, green, gold
@@ -24,15 +37,113 @@
     { mid: '#38d46b', dark: '#0f6b33', light: '#dcffe9' },
     { mid: '#ffd166', dark: '#a86b00', light: '#fff4cc' },
   ];
+
+  // ---------- pixel sprites ----------
+  // Each character is one pixel. '.' is transparent.
+  // k outline · r body · d shade · l light · w white · c ice · C ice shade · y gold
+  const SPRITES = {
+    mon: [
+      '....kkkk....',
+      '..kkllllkk..',
+      '.kllllllllk.',
+      '.klwwllwwlk.',
+      '.klwkllkwlk.',
+      'kkrrrrrrrrkk',
+      'krrrrrrrrrrk',
+      'krrrrrrrrrrk',
+      'krrdrrrrdrrk',
+      '.krrrrrrrrk.',
+      '..kkddddkk..',
+      '....kkkk....',
+    ],
+    angry: [
+      '....kkkk....',
+      '..kkllllkk..',
+      '.kkllllllkk.',
+      '.kkwkllkwkk.',
+      '.kllkkkkllk.',
+      'kkrrrrrrrrkk',
+      'krwrrwwrrwrk',
+      'krrrrrrrrrrk',
+      'krddrrrrddrk',
+      '.krrrrrrrrk.',
+      '..kkddddkk..',
+      '....kkkk....',
+    ],
+    ice: [
+      '....kkkk....',
+      '..kkwwwwkk..',
+      '.kwccccccck.',
+      'kcwcccccccCk',
+      'kccccccccCCk',
+      'kccccwccccCk',
+      'kcCcccccccCk',
+      '.kCCcccCCk..',
+      '..kCCCCCCk..',
+      '...kkkkkk...',
+      '............',
+      '............',
+    ],
+    clock: [
+      '....kkkk....',
+      '..kkyyyykk..',
+      '.kyyyyyyyyk.',
+      'kyyyyyyyyyyk',
+      'kyyyyykyyyyk',
+      'kyyyyykyyyyk',
+      'kyyyyykkkyyk',
+      'kyyyyyyyyyyk',
+      '.kyyyyyyyyk.',
+      '..kyyyyyyk..',
+      '...kkkkkk...',
+      '............',
+    ],
+    heart: [
+      '.kkk.kkk.',
+      'kwrrkwrrk',
+      'krrrrrrrk',
+      'krrrrrrrk',
+      '.krrrrrk.',
+      '..krrrk..',
+      '...krk...',
+      '....k....',
+    ],
+  };
+  const spriteCache = new Map();
+  // Returns a canvas with the sprite drawn in colours. `tint` replaces the body colours (enemies use their own colour).
+  function sprite(name, tint) {
+    const key = name + (tint ? tint.r : '');
+    if (spriteCache.has(key)) return spriteCache.get(key);
+    const rows = SPRITES[name];
+    const cv = document.createElement('canvas');
+    cv.width = rows[0].length;
+    cv.height = rows.length;
+    const g = cv.getContext('2d');
+    const pal = Object.assign({
+      k: '#0a1030', r: '#ff6fb5', d: '#b0186a', l: '#ffe0f2',
+      w: '#ffffff', c: '#dff7ff', C: '#3d9bff', y: '#ffd166',
+    }, tint || {});
+    rows.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch !== '.' && pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
+      });
+    });
+    spriteCache.set(key, cv);
+    return cv;
+  }
+
   const ENEMY_COLORS = ['#ff4fa3', '#33e07a', '#7aa7ff', '#ff9a3d'];
 
-  const state = { mode: 'loading', mapName: null, msg: '', code: '' };
+  const state = { mode: 'loading', mapName: null, msg: '', code: '', reason: '' };
   let role = 'solo';          // solo | host | client
   let localId = 'local';
   let roster = [];            // [{id, name, color}]
   let map = null, theme = {}, grid = [], W = 0, H = 0;
   let spawn = { tx: 1, ty: 1 }, goal = null, enemySpawns = [];
   let coins = [], takenCoins = new Set(), decor = [];
+  let items = [], takenItems = new Set();
+  let timer = STAGE_FRAMES;   // frames left in this stage (host decides, clients follow snapshots)
+  let iceLeft = 0;            // frames of ice left (slows enemies)
   let players = [], enemies = [], bubbles = [], particles = [], bg = [], stars = [], events = [];
   let me = null;              // client: my predicted bubble
   let remoteInputs = {};      // host: {id: {input, t}}
@@ -55,6 +166,13 @@
   const findPlayer = id => players.find(p => p.id === id);
   const getName = () => (document.getElementById('name').value.trim() || 'Bubble').slice(0, 12);
   const setStatus = t => { document.getElementById('status').textContent = t || ''; };
+  // Mix two hex colours (t=0 is a, t=1 is b)
+  function mix(a, b, t) {
+    const toRGB = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const A = toRGB(a), B = toRGB(b);
+    const c = A.map((v, i) => Math.round(v + (B[i] - v) * t));
+    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
 
   // ---------- colour picker (saved on this device) ----------
   let pickedColor = 0;
@@ -131,12 +249,27 @@
       }
     }
     if (!spawn) spawn = { tx: 1, ty: Math.max(1, H - 2) };
+    // Power-up bubbles: one every few platform tops, cycling ice, clock, heart.
+    // Built the same way on every device, so clients only need the taken list.
+    items = [];
+    takenItems = new Set();
+    let n = 0;
+    for (let ty = 2; ty < H; ty++) {
+      for (let tx = 6; tx < W - 2; tx++) {
+        if (!solidAt(tx, ty) || solidAt(tx, ty - 1) || solidAt(tx, ty - 2)) continue;
+        if (++n % 7 !== 0) continue;
+        items.push({ kind: ITEM_KINDS[items.length % ITEM_KINDS.length], tx, ty: ty - 2, k: `i${tx},${ty}` });
+      }
+    }
   }
 
   function resetLevel() {
     enemies = enemySpawns.map((s, i) => makeEnemy(s.tx, s.ty, i));
     bubbles = []; events = []; shake = 0; cam = { x: 0, y: 0 };
     takenCoins = new Set();
+    takenItems = new Set();
+    timer = STAGE_FRAMES; iceLeft = 0;
+    state.reason = '';
     players = roster.map((r, i) => makePlayer(r.id, r.name, i, r.color));
     state.mode = 'play';
   }
@@ -147,14 +280,20 @@
       if (!map) return;
       enemies = enemySpawns.map((s, i) => makeEnemy(s.tx, s.ty, i));
       bubbles = []; events = [];
+      timer = STAGE_FRAMES; iceLeft = 0; state.reason = '';
       players = roster.map((r, i) => {
-        const k = keep.find(x => x.id === r.id) || { score: 0, lives: 3 };
+        const k = keep.find(x => x.id === r.id) || { score: 0, lives: MAX_TRIES };
         const p = makePlayer(r.id, r.name, i, r.color);
         p.score = k.score; p.lives = k.lives;
         return p;
       });
       state.mode = 'play';
     }).catch(e => returnToMenu(e.message));
+  }
+
+  // Start again from the first stage with fresh scores and tries
+  function fullRestart() {
+    setMap('map1').then(() => { if (map) resetLevel(); }).catch(e => returnToMenu(e.message));
   }
 
   function buildBg() {
@@ -187,7 +326,7 @@
     const p = {
       id, name, pal: PALETTE[(color | 0) % PALETTE.length],
       x: 0, y: 0, w: 14, h: 16, vx: 0, vy: 0,
-      onGround: false, facing: 1, cool: 0, inv: 120, lives: 3, score: 0,
+      onGround: false, facing: 1, cool: 0, inv: 120, lives: MAX_TRIES, score: 0,
       alive: true, respawn: 0, coyote: 0, jumpBuf: 0,
       prev: { jump: false, shoot: false },
     };
@@ -208,7 +347,7 @@
       id: i, x: tx * T + 2, y: ty * T + T - 12, w: 12, h: 12,
       vx: 0, vy: 0, dir: i % 2 ? -1 : 1, state: 'walk', bubble: null,
       color: ENEMY_COLORS[i % ENEMY_COLORS.length], hue,
-      onGround: false, hitWall: false,
+      onGround: false, hitWall: false, chase: false,
     };
   }
 
@@ -272,6 +411,7 @@
     if (!predict) {
       if (inp.shoot && !p.prev.shoot && p.cool === 0) fireBubble(p);
       collectCoins(p);
+      collectItems(p);
       if (p.y > H * T + 16) die(p);
     }
     p.prev.jump = !!inp.jump;
@@ -291,12 +431,29 @@
     }
   }
 
+  // Power-up bubbles: ice slows enemies, clock adds time, heart adds a try
+  function collectItems(p) {
+    for (const it of items) {
+      if (takenItems.has(it.k)) continue;
+      const cx = it.tx * T + 8, cy = it.ty * T + 8;
+      if (Math.abs(cx - (p.x + p.w / 2)) > 18 || Math.abs(cy - (p.y + p.h / 2)) > 18) continue;
+      if (overlap(p, { x: cx - 8, y: cy - 8, w: 16, h: 16 })) {
+        takenItems.add(it.k);
+        if (it.kind === 'ice') iceLeft = ICE_FRAMES;
+        else if (it.kind === 'clock') timer += CLOCK_FRAMES;
+        else if (it.kind === 'heart') p.lives = Math.min(MAX_LIVES, p.lives + 1);
+        emit('coin', cx, cy, ITEM_COLORS[it.kind], 12, 1.8);
+        if (p.id === localId) buzz([10, 20, 10]);
+      }
+    }
+  }
+
   function fireBubble(p) {
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2 - 2;
     const bx = cx + p.facing * 10;
     bubbles.push({
       id: ++bubbleSeq, x: bx, y: cy, vx: p.facing * 2.8, vy: 0, r: 10,
-      mode: 'fly', t: 0, life: 0, enemy: null, owner: p.id, dead: false,
+      mode: 'fly', t: 0, life: 0, enemy: null, owner: p.id, dead: false, pal: p.pal,
     });
     p.cool = 14;
     emit('shoot', bx, cy, '#ffd6ef', 4, 1);
@@ -311,21 +468,50 @@
     if (p.id === localId) buzz([60, 40, 60]);
   }
 
+  // Closest player still alive (chasers go for them)
+  function nearestPlayer(e) {
+    let best = null, bd = Infinity;
+    for (const p of players) {
+      if (!p.alive) continue;
+      const d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 0.5;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
   function updateEnemies() {
+    const chasing = timer <= CHASE_FRAMES;
+    const slow = iceLeft > 0 ? ICE_SLOW : 1;
     for (const e of enemies) {
       if (e.state === 'trapped') {
         if (e.bubble) { e.x = e.bubble.x - e.w / 2; e.y = e.bubble.y - e.h / 2; }
         continue;
       }
       if (e.state !== 'walk') continue;
-      e.vx = e.dir * 0.5;
+      e.chase = chasing;
+      if (chasing) {
+        // Run at the nearest player, across any platform. Jump walls and ledges that lead up to them.
+        const t = nearestPlayer(e);
+        if (t && Math.abs(t.x - e.x) > 3) e.dir = t.x > e.x ? 1 : -1;
+        e.vx = e.dir * CHASE_SPEED * slow;
+        const footY = Math.floor((e.y + e.h - 2) / T);
+        const aheadX = Math.floor((e.dir > 0 ? e.x + e.w + 1 : e.x - 1) / T);
+        const wall = solidAt(aheadX, footY - 1);
+        const above = t && t.y + t.h < e.y - 8 && Math.abs(t.x - e.x) < 40;
+        if (e.onGround && (wall || above)) e.vy = -6.6;
+      } else {
+        e.vx = e.dir * 0.5 * slow;
+      }
       e.vy = Math.min(e.vy + 0.27, 7);
       moveEntity(e);
-      if (e.hitWall) e.dir *= -1;
-      else if (e.onGround) {
-        const ax = e.dir > 0 ? e.x + e.w + 2 : e.x - 2;
-        if (!solidAt(Math.floor(ax / T), Math.floor((e.y + e.h + 2) / T))) e.dir *= -1;
+      if (!chasing) {
+        if (e.hitWall) e.dir *= -1;
+        else if (e.onGround) {
+          const ax = e.dir > 0 ? e.x + e.w + 2 : e.x - 2;
+          if (!solidAt(Math.floor(ax / T), Math.floor((e.y + e.h + 2) / T))) e.dir *= -1;
+        }
       }
+      if (e.y > H * T + 40) e.state = 'dead'; // fell out of the world
       for (const p of players) {
         if (p.alive && p.inv === 0 && overlap(e, p)) die(p);
       }
@@ -398,7 +584,10 @@
   }
 
   function checkOver() {
-    if (players.length && players.every(p => !p.alive && p.lives <= 0)) state.mode = 'over';
+    if (players.length && players.every(p => !p.alive && p.lives <= 0)) {
+      state.mode = 'over';
+      state.reason = 'tries';
+    }
   }
 
   function updateCamera(instant) {
@@ -467,6 +656,14 @@
         emit('none', rnd(20, VW - 20) + cam.x, rnd(20, VH - 40) + cam.y, `hsl(${rnd(0, 360)} 90% 70%)`, 14, 2.2);
       }
       updateCamera();
+      return;
+    }
+    timer--;
+    if (iceLeft > 0) iceLeft--;
+    if (timer <= 0) {
+      timer = 0;
+      state.mode = 'over';
+      state.reason = 'time';
       return;
     }
     for (const p of players) {
@@ -561,8 +758,12 @@
       t: 'snap',
       map: state.mapName,
       mode: state.mode,
+      reason: state.reason,
+      timer,
+      iceLeft,
       goal,
       taken: [...takenCoins],
+      titems: [...takenItems],
       players: players.map(p => ({
         id: p.id, name: p.name, pal: p.pal, x: p.x, y: p.y, vx: p.vx, vy: p.vy,
         facing: p.facing, alive: p.alive, inv: p.inv, lives: p.lives,
@@ -570,9 +771,9 @@
       })),
       enemies: enemies.map(e => ({
         id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, dir: e.dir, state: e.state,
-        color: e.color, hue: e.hue,
+        color: e.color, hue: e.hue, chase: e.chase,
       })),
-      bubbles: bubbles.map(b => ({ id: b.id, x: b.x, y: b.y, r: b.r, mode: b.mode, t: b.t })),
+      bubbles: bubbles.map(b => ({ id: b.id, x: b.x, y: b.y, r: b.r, mode: b.mode, t: b.t, pal: b.pal })),
       events: events.splice(0),
     };
   }
@@ -582,8 +783,12 @@
       setMap(s.map).catch(e => setStatus(e.message));
     }
     state.mode = s.mode;
+    state.reason = s.reason || '';
+    timer = s.timer;
+    iceLeft = s.iceLeft || 0;
     goal = s.goal;
     takenCoins = new Set(s.taken || []);
+    takenItems = new Set(s.titems || []);
     snapshotNow(s);
     lastSnap = s;
     const mine = s.players.find(p => p.id === localId);
@@ -621,12 +826,13 @@
   }
 
   function drawSky() {
-    const g = ctx.createLinearGradient(0, 0, 0, VH);
-    g.addColorStop(0, theme.skyTop);
-    g.addColorStop(0.55, theme.skyMid);
-    g.addColorStop(1, theme.skyBottom);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, VW, VH);
+    // retro banded sky: hard colour steps instead of a smooth gradient
+    const BANDS = 16;
+    for (let i = 0; i < BANDS; i++) {
+      const t = i / (BANDS - 1);
+      ctx.fillStyle = t < 0.55 ? mix(theme.skyTop, theme.skyMid, t / 0.55) : mix(theme.skyMid, theme.skyBottom, (t - 0.55) / 0.45);
+      ctx.fillRect(0, Math.floor(i * VH / BANDS), VW, Math.ceil(VH / BANDS) + 1);
+    }
     // sun: soft halo rings and a bright disc
     const sx = VW - 84, sy = 56;
     for (let i = 3; i >= 1; i--) {
@@ -751,7 +957,37 @@
     }
   }
 
-  function drawBubble(x, y, r, t, a = 1) {
+  const hexA = (h, a) => {
+    const n = parseInt(h.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+
+  // A bubble in a player's colour: light centre, mid body, dark rim, with a glossy highlight
+  function drawTintedBubble(x, y, r, t, a, tint) {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    g.addColorStop(0, `rgba(255,255,255,${0.95 * a})`);
+    g.addColorStop(0.3, hexA(tint.light, 0.85 * a));
+    g.addColorStop(0.7, hexA(tint.mid, 0.7 * a));
+    g.addColorStop(1, hexA(tint.dark, 0.95 * a));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hexA(tint.light, 0.95 * a);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(t * 0.03);
+    ctx.scale(1, 0.45);
+    ctx.strokeStyle = `rgba(255,255,255,${0.85 * a})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.7, -2.4, -1.2); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = `rgba(255,255,255,${0.95 * a})`;
+    ctx.beginPath(); ctx.arc(x - r * 0.4, y - r * 0.45, r * 0.14, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawBubble(x, y, r, t, a = 1, tint = null) {
+    if (tint) return drawTintedBubble(x, y, r, t, a, tint);
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
     g.addColorStop(0, `rgba(255,255,255,${0.95 * a})`);
     g.addColorStop(0.4, `rgba(255,190,230,${0.3 * a})`);
@@ -855,6 +1091,26 @@
     }
   }
 
+  // Power-up bubbles: a glass bubble with the item floating inside
+  function drawItems() {
+    for (const it of items) {
+      if (takenItems.has(it.k)) continue;
+      const cx = it.tx * T + 8, cy = it.ty * T + 8;
+      if (cx < cam.x - 24 || cx > cam.x + VW + 24) continue;
+      const bob = Math.sin(frame * 0.08 + it.tx) * 1.5;
+      const glow = ITEM_COLORS[it.kind];
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = glow;
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath(); ctx.arc(cx, cy + bob, 13 + Math.sin(frame * 0.1 + it.tx) * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      drawBubble(cx, cy + bob, 10, frame, 0.9);
+      const img = sprite(it.kind);
+      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy + bob - img.height / 2));
+    }
+  }
+
   function drawGoal() {
     if (!goal) return;
     const gx = goal.tx * T + 8, gy = goal.ty * T;
@@ -879,17 +1135,13 @@
     if (e.state === 'dead') return;
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
     if (e.state === 'walk') shadow(cx, e.y + e.h + 1, 6, 0.3);
-    const bob = e.state === 'walk' ? Math.sin(frame * 0.25 + e.hue) * 0.8 : 0;
-    ctx.fillStyle = '#0a1030';
-    ctx.beginPath(); ctx.ellipse(cx, cy + bob, 7.5, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = e.color;
-    ctx.beginPath(); ctx.ellipse(cx, cy + bob, 6.5, 6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.arc(cx - 2, cy - 2 + bob, 1.8, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#0a1030';
-    const d = e.dir;
-    ctx.fillRect(cx + d * 0.5 - 3, cy - 1 + bob, 1.4, 2);
-    ctx.fillRect(cx + d * 0.5 + 1.5, cy - 1 + bob, 1.4, 2);
+    const bob = e.state === 'walk' ? Math.sin(frame * 0.25 + e.hue) * 0.6 : 0;
+    const tint = { r: e.color, d: mix(e.color, '#0a1030', 0.45), l: mix(e.color, '#ffffff', 0.6) };
+    ctx.drawImage(sprite(e.chase ? 'angry' : 'mon', tint), Math.round(e.x), Math.round(e.y + bob));
+    if (iceLeft > 0 && e.state === 'walk') {
+      ctx.fillStyle = 'rgba(159,232,255,0.35)';
+      ctx.beginPath(); ctx.arc(cx, cy + bob, 9, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   function drawPlayer(p) {
@@ -902,8 +1154,10 @@
     if (p.onGround && p.alive) shadow(cx, p.y + p.h + 1, 8, 0.35);
 
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = p.pal.mid;
     ctx.beginPath(); ctx.arc(cx, cy, 14 + Math.sin(frame * 0.2), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
 
     ctx.fillStyle = '#ffd166';
@@ -933,7 +1187,7 @@
     ctx.beginPath(); ctx.ellipse(cx, cy, rx - 1, ry - 1, 0, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
 
     if (role !== 'solo') {
-      ctx.font = 'bold 7px monospace';
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(10,16,48,0.7)';
       ctx.fillText(p.name, cx + 0.5, p.y - 5.5);
@@ -944,7 +1198,7 @@
   }
 
   function drawBubbleFull(b) {
-    drawBubble(b.x, b.y, b.r + (b.mode === 'float' ? Math.sin(frame * 0.2) * 0.5 : 0), frame, 1);
+    drawBubble(b.x, b.y, b.r + (b.mode === 'float' ? Math.sin(frame * 0.2) * 0.5 : 0), frame, 1, b.pal || null);
   }
 
   function drawParticles() {
@@ -961,37 +1215,82 @@
   }
 
   // Small glass pill used by the HUD
-  function pill(x, y, w, h) {
+  function pill(x, y, w, h, stroke = 'rgba(255,111,181,0.75)') {
     rrect(x, y, w, h, h / 2);
     ctx.fillStyle = 'rgba(10,16,48,0.55)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,111,181,0.75)';
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
 
   function drawHUD() {
     const me2 = role === 'client' ? me : findPlayer(localId);
+    const lives = me2 ? me2.lives : 0;
     ctx.textBaseline = 'middle';
-    // score and lives (top left, lives as little bubbles)
-    pill(6, 6, 132, 22);
-    ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'left';
+
+    // score
+    pill(6, 6, 124, 22);
+    ctx.font = 'bold 11px "Press Start 2P", monospace';
     ctx.fillStyle = '#fff';
     ctx.fillText(`SCORE ${me2 ? me2.score : 0}`, 16, 17.5);
-    const lives = me2 ? me2.lives : 0;
-    for (let i = 0; i < 3; i++) drawBubble(122 + i * 0, 0, 0, 0, 0); // placeholder keeps draw order stable
+
+    // tries as hearts (dimmed when used up)
+    const slots = Math.max(MAX_TRIES, lives);
+    pill(6, 32, 60 + slots * 19, 22);
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.fillStyle = '#ffd6ef';
+    ctx.fillText('TRIES', 14, 43.5);
+    const heart = sprite('heart');
+    for (let i = 0; i < slots; i++) {
+      ctx.globalAlpha = i < lives ? 1 : 0.22;
+      ctx.drawImage(heart, 58 + i * 19, 35, 18, 16);
+    }
+    ctx.globalAlpha = 1;
+
+    // ice indicator
+    if (iceLeft > 0) {
+      pill(6, 58, 88, 20, 'rgba(159,232,255,0.9)');
+      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.fillStyle = '#9fe8ff';
+      ctx.fillText(`ICE ${Math.ceil(iceLeft / 60)}s`, 16, 68);
+    }
+
+    // timer (top right): pulses red once they are chasing
+    const secs = Math.ceil(timer / 60);
+    const tlabel = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    ctx.font = 'bold 12px "Press Start 2P", monospace';
+    const tw = ctx.measureText(tlabel).width + 34;
+    const urgent = timer <= CHASE_FRAMES;
+    const pulse = 0.5 + 0.5 * Math.sin(frame * 0.2);
+    pill(VW - 6 - tw, 6, tw, 22, urgent ? `rgba(255,79,109,${0.5 + 0.5 * pulse})` : 'rgba(255,111,181,0.75)');
+    const clk = sprite('clock');
+    ctx.drawImage(clk, VW - 6 - tw + 7, 11);
+    ctx.fillStyle = urgent ? `rgb(255,${Math.round(120 + 100 * pulse)},${Math.round(140 + 60 * pulse)})` : '#fff';
+    ctx.fillText(tlabel, VW - 6 - tw + 24, 17.5);
+
     // map name (top centre)
-    const label = (map.name || '').toUpperCase();
-    ctx.font = 'bold 10px monospace';
+    const label = (map && map.name || '').toUpperCase();
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
     const w = ctx.measureText(label).width + 26;
     pill(VW / 2 - w / 2, 6, w, 22);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd6ef';
     ctx.fillText(label, VW / 2, 17.5);
-    // room code (top right, multiplayer only)
+
+    // "they're chasing" banner for the first few seconds of the chase
+    if (state.mode === 'play' && timer <= CHASE_FRAMES && timer > CHASE_FRAMES - 240) {
+      ctx.font = 'bold 12px "Press Start 2P", monospace';
+      const bw = ctx.measureText("THEY'RE CHASING!").width + 30;
+      pill(VW / 2 - bw / 2, 34, bw, 22, 'rgba(255,79,109,0.9)');
+      ctx.fillStyle = '#fff';
+      ctx.fillText("THEY'RE CHASING!", VW / 2, 45);
+    }
+
+    // room code (multiplayer only)
     if (role !== 'solo' && state.code) {
-      ctx.font = 'bold 10px monospace';
+      ctx.font = 'bold 10px "Press Start 2P", monospace';
       const cw = ctx.measureText(`ROOM ${state.code}`).width + 20;
       pill(VW - 6 - cw, 34, cw, 20);
       ctx.fillStyle = '#fff';
@@ -1012,13 +1311,13 @@
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 22px monospace';
+    ctx.font = 'bold 22px "Press Start 2P", monospace';
     ctx.fillStyle = '#3d7bff';
     ctx.fillText(title, VW / 2 + 2, VH / 2 - 12 + 2);
     ctx.fillStyle = '#ff6fb5';
     ctx.fillText(title, VW / 2, VH / 2 - 12);
     ctx.fillStyle = '#fff';
-    ctx.font = '11px monospace';
+    ctx.font = '8px "Press Start 2P", monospace';
     ctx.fillText(sub, VW / 2, VH / 2 + 18);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -1026,6 +1325,7 @@
 
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#0a1030';
     ctx.fillRect(0, 0, VW, VH);
     if (!map) {
@@ -1042,6 +1342,7 @@
     drawDecorWorld();
     drawTiles();
     drawCoins();
+    drawItems();
     drawGoal();
     for (const e of enemies) drawEnemy(e);
     for (const b of bubbles) drawBubbleFull(b);
@@ -1057,10 +1358,21 @@
     ctx.fillRect(0, 0, VW, VH);
 
     drawHUD();
-    if (state.mode === 'over') drawOverlay('GAME OVER', 'tap or press R to play again');
-    else if (state.mode === 'clear') {
+    if (state.mode === 'over') {
+      drawOverlay(state.reason === 'time' ? "TIME'S UP" : 'OUT OF TRIES', 'tap or press R to start again');
+    } else if (state.mode === 'clear') {
       drawOverlay('STAGE CLEAR!', map.next ? 'tap or press R for the next stage' : 'tap or press R to play again');
     } else if (state.mode === 'loading') drawOverlay('LOADING', '');
+
+    // arcade finish: scanlines and a neon frame
+    ctx.fillStyle = 'rgba(0,0,0,0.13)';
+    for (let y = 0; y < VH; y += 3) ctx.fillRect(0, y, VW, 1);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ff6fb5';
+    ctx.strokeRect(1.5, 1.5, VW - 3, VH - 3);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#3d7bff';
+    ctx.strokeRect(5.5, 5.5, VW - 11, VH - 11);
   }
 
   // ---------- restart / flow ----------
@@ -1070,7 +1382,7 @@
       return;
     }
     if (state.mode === 'clear' && map && map.next) { nextStage(); return; }
-    if (state.mode === 'over' || (state.mode === 'clear' && map && !map.next)) resetLevel();
+    if (state.mode === 'over' || state.mode === 'clear') fullRestart();
   }
 
   function enterGame() {
@@ -1084,7 +1396,7 @@
     role = 'solo'; localId = 'local'; roster = [];
     players = []; enemies = []; bubbles = []; particles = [];
     me = null; snapBuf.length = 0; lastSnap = null; remoteInputs = {};
-    map = null; state.mode = 'loading'; state.code = ''; state.msg = '';
+    map = null; state.mode = 'loading'; state.code = ''; state.msg = ''; state.reason = '';
     document.body.classList.remove('playing');
     setStatus(msg || '');
   }
@@ -1118,7 +1430,7 @@
     const box = document.getElementById('lobbies');
     box.innerHTML = '';
     if (!list.length) { box.textContent = 'No public games right now.'; return; }
-    for (const l of list) {
+    for (const l of list.slice(0, 3)) { // keep the list short so the menu fits without scrolling
       const b = document.createElement('button');
       b.textContent = `${l.name} · ${l.players}/${l.max}`;
       b.addEventListener('click', () => joinCode(l.code));
