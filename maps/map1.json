@@ -287,24 +287,6 @@
       "x": 116,
       "y": 27,
       "c": "#ffe066"
-    },
-    {
-      "type": "sign",
-      "x": 6,
-      "y": 26,
-      "text": "JUMP UP"
-    },
-    {
-      "type": "sign",
-      "x": 34,
-      "y": 26,
-      "text": "HOLD JUMP"
-    },
-    {
-      "type": "sign",
-      "x": 72,
-      "y": 26,
-      "text": "JUMP ACROSS"
     }
   ],
   "tiles": [

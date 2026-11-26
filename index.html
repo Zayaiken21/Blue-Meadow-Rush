@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Blue Meadow Rush">
   <meta name="theme-color" content="#2b3fd1">
   <title>Blue Meadow Rush</title>
   <link rel="stylesheet" href="styles.css">
@@ -12,7 +13,6 @@
   <div id="wrap">
     <div id="stage">
       <canvas id="game" width="480" height="240"></canvas>
-      <button id="fs" title="Fullscreen">⛶</button>
     </div>
     <div id="controls">
       <div class="pad">
@@ -29,9 +29,24 @@
   <div id="rotate">Turn your phone sideways to play</div>
 
   <div id="menu">
+    <div class="bubbles" aria-hidden="true">
+      <i style="--x:6%;--s:26px;--d:11s;--dl:-2s"></i>
+      <i style="--x:20%;--s:14px;--d:8s;--dl:-5s"></i>
+      <i style="--x:38%;--s:34px;--d:13s;--dl:-1s"></i>
+      <i style="--x:58%;--s:18px;--d:9s;--dl:-7s"></i>
+      <i style="--x:74%;--s:30px;--d:12s;--dl:-4s"></i>
+      <i style="--x:90%;--s:16px;--d:10s;--dl:-8s"></i>
+    </div>
     <div class="card">
       <h1>Blue Meadow Rush</h1>
       <input id="name" maxlength="12" placeholder="Your bubble name">
+      <div class="label">Pick your colour</div>
+      <div class="colors" id="colors">
+        <button data-color="0" aria-label="Pink"></button>
+        <button data-color="1" aria-label="Royal blue"></button>
+        <button data-color="2" aria-label="Green"></button>
+        <button data-color="3" aria-label="Gold"></button>
+      </div>
       <button id="solo" class="big">Play solo</button>
       <div class="split">
         <button id="host">Host a game</button>

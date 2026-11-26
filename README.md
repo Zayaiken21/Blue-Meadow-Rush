@@ -15,6 +15,7 @@ Repo **Settings → Pages → Build and deployment → Source: Deploy from a bra
 Open the game and tap **Play solo**. No connection needed.
 
 ## Multiplayer
+Multiplayer runs on our own game server in `server/` (see `server/README.md`). Set its address as `SERVER_URL` in `js/net.js`.
 - **Host a game**: makes a room with a 5-letter code. Tick **public** to list it under **Browse public games**, or leave it off for a private game.
 - **Join**: type the code, pick a public game, or open an invite link (`…/?join=CODE` or `join.html?r=CODE`).
 - Up to 6 players. The host runs the game; everyone else gets the same world and moves their own bubble straight away.
@@ -30,7 +31,7 @@ Open the game and tap **Play solo**. No connection needed.
 | Shoot bubble | X / J / Z | ● button |
 | Restart / next stage | R (or tap the screen) | tap the screen |
 
-Turn a phone sideways to play. The ⛶ button goes fullscreen.
+Turn a phone sideways to play. To play it like an app on a phone, use Share → Add to Home Screen.
 
 ## Folders
 

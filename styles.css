@@ -38,22 +38,6 @@ html, body {
   background: #000;
 }
 
-#fs {
-  position: absolute;
-  top: max(8px, env(safe-area-inset-top));
-  right: max(8px, env(safe-area-inset-right));
-  z-index: 5;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  background: rgba(43, 63, 209, 0.7);
-  color: #fff;
-  font-size: 18px;
-  display: none;
-}
-body.playing #fs { display: block; }
-
 /* Control bar: only on touch screens while playing */
 #controls {
   display: none;
@@ -112,37 +96,70 @@ body.playing #fs { display: block; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 30% 20%, #3d7bff 0%, var(--blue) 40%, var(--ink) 100%);
+  background:
+    radial-gradient(circle at 25% 15%, rgba(255, 111, 181, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 80% 90%, rgba(91, 227, 107, 0.35) 0%, transparent 40%),
+    radial-gradient(circle at 30% 20%, #3d7bff 0%, var(--blue) 40%, var(--ink) 100%);
   padding: 16px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 body.playing #menu { display: none; }
+
+/* Floating bubbles behind the menu card */
+.bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bubbles i {
+  position: absolute;
+  bottom: -60px;
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 8%, rgba(255, 190, 230, 0.35) 30%, rgba(110, 170, 255, 0.25) 70%, rgba(40, 80, 220, 0.6) 100%);
+  border: 1px solid rgba(255, 220, 245, 0.6);
+  animation: rise var(--d) linear infinite;
+  animation-delay: var(--dl);
+}
+@keyframes rise {
+  from { transform: translateY(0); }
+  to { transform: translateY(-115vh); }
+}
+
 .card {
+  position: relative;
+  z-index: 1;
   width: min(92vw, 360px);
   max-height: 96dvh;
   overflow-y: auto;
-  background: rgba(10, 16, 48, 0.72);
+  background: rgba(10, 16, 48, 0.78);
   border: 2px solid var(--pink);
-  border-radius: 18px;
+  border-radius: 20px;
   padding: 18px;
-  box-shadow: 0 0 30px rgba(255, 111, 181, 0.4);
+  box-shadow: 0 0 34px rgba(255, 111, 181, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: #fff;
   box-sizing: border-box;
 }
 h1 {
   margin: 0 0 12px;
   text-align: center;
-  font-size: 26px;
+  font-size: 27px;
+  letter-spacing: 0.5px;
   background: linear-gradient(90deg, var(--pink), #9fd0ff, var(--green));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
+.label {
+  font-size: 13px;
+  color: #ffd6ef;
+  text-align: center;
+  margin: 2px 0 8px;
+}
 #name, #code {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 2px solid var(--green);
   background: #fff;
   color: var(--ink);
@@ -150,17 +167,43 @@ h1 {
   margin-bottom: 10px;
 }
 #code { text-transform: uppercase; letter-spacing: 2px; }
+
+/* Colour picker */
+.colors { display: flex; justify-content: center; gap: 12px; margin: 0 0 12px; }
+.card .colors button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s;
+}
+.card .colors button[data-color="0"] { background: radial-gradient(circle at 35% 30%, #fff 0%, #ff9fd2 30%, #ff6fb5 55%, #b0186a 100%); }
+.card .colors button[data-color="1"] { background: radial-gradient(circle at 35% 30%, #fff 0%, #9fd0ff 30%, #3d7bff 60%, #0c2a8a 100%); }
+.card .colors button[data-color="2"] { background: radial-gradient(circle at 35% 30%, #fff 0%, #b8ffc8 30%, #38d46b 60%, #0f6b33 100%); }
+.card .colors button[data-color="3"] { background: radial-gradient(circle at 35% 30%, #fff 0%, #fff0b3 30%, #ffd166 60%, #a86b00 100%); }
+.card .colors button.sel {
+  transform: scale(1.12);
+  border-color: #fff;
+  box-shadow: 0 0 0 3px var(--green), 0 0 14px rgba(255, 255, 255, 0.8);
+}
+
 .card button {
   width: 100%;
   padding: 11px;
   margin: 6px 0;
-  border-radius: 12px;
+  border-radius: 14px;
   border: none;
   background: linear-gradient(180deg, var(--green), #2aa84a);
   color: #06210f;
   font-weight: 700;
   font-size: 15px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
+.card button:active { transform: translateY(2px); box-shadow: none; }
 .card button.big {
   background: linear-gradient(180deg, var(--pink), #d6428a);
   color: #fff;
@@ -177,5 +220,6 @@ h1 {
   border: 1px solid var(--green);
   color: #fff;
   font-weight: 500;
+  box-shadow: none;
 }
 #status { min-height: 1.2em; text-align: center; color: #ffd6ef; font-size: 14px; margin: 8px 0 0; }
