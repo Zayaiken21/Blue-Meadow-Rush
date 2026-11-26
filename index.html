@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#2b3fd1">
+  <title>Blue Meadow Rush</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game" width="480" height="240"></canvas>
+    <button id="fs" title="Fullscreen">⛶</button>
+    <div id="hud-controls">
+      <div class="pad">
+        <button data-key="left">◀</button>
+        <button data-key="right">▶</button>
+      </div>
+      <div class="pad">
+        <button data-key="shoot">●</button>
+        <button data-key="jump">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotate">Turn your phone sideways to play</div>
+
+  <div id="menu">
+    <div class="card">
+      <h1>Blue Meadow Rush</h1>
+      <input id="name" maxlength="12" placeholder="Your bubble name">
+      <button id="solo" class="big">Play solo</button>
+      <div class="split">
+        <button id="host">Host a game</button>
+        <label class="check"><input type="checkbox" id="public" checked> public</label>
+      </div>
+      <button id="browse">Browse public games</button>
+      <div id="lobbies"></div>
+      <div class="split">
+        <input id="code" maxlength="6" placeholder="CODE">
+        <button id="join">Join</button>
+      </div>
+      <p id="status"></p>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

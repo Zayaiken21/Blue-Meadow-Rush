@@ -1,0 +1,13 @@
+{
+  "name": "blue-meadow-rush",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Blue Meadow Rush: bubble platformer with lobbies, public and private multiplayer",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

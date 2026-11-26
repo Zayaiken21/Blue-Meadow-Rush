@@ -1,0 +1,179 @@
+:root {
+  --pink: #ff6fb5;
+  --blue: #2b3fd1;
+  --green: #5be36b;
+  --ink: #0a1030;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--ink);
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* Game surface: fills the screen in landscape, letterboxed otherwise */
+#wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+}
+#game {
+  width: min(100vw, calc(100dvh * 2));
+  height: auto;
+  aspect-ratio: 2 / 1;
+  image-rendering: pixelated;
+  background: #000;
+  border-radius: 6px;
+  box-shadow: 0 0 40px rgba(255, 111, 181, 0.35);
+}
+
+#fs {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(43, 63, 209, 0.6);
+  color: #fff;
+  font-size: 18px;
+  display: none;
+}
+body.playing #fs { display: block; }
+
+/* On-screen controls: shown on touch screens only */
+#hud-controls {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: none;
+  justify-content: space-between;
+  padding: 10px max(12px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 4;
+}
+body.playing #hud-controls { display: flex; }
+@media (hover: hover) and (pointer: fine) {
+  #hud-controls { display: none !important; }
+}
+.pad { display: flex; gap: 12px; }
+#hud-controls button {
+  pointer-events: auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.7);
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #ff9fd2 30%, #ff6fb5 55%, #b0186a 100%);
+  color: #fff;
+  font-size: 24px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+#hud-controls button[data-key="jump"],
+#hud-controls button[data-key="shoot"] {
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #9fd0ff 30%, #3d7bff 60%, #0c2a8a 100%);
+}
+#hud-controls button.on { transform: scale(0.93); filter: brightness(1.25); }
+
+/* Rotate hint: phones held upright while playing */
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: var(--ink);
+  color: #ffd6ef;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 20px;
+  padding: 24px;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  body.playing #rotate { display: flex; }
+}
+
+/* Menu */
+#menu {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 20%, #3d7bff 0%, var(--blue) 40%, var(--ink) 100%);
+  padding: 16px;
+  box-sizing: border-box;
+}
+body.playing #menu { display: none; }
+.card {
+  width: min(92vw, 360px);
+  max-height: 96dvh;
+  overflow-y: auto;
+  background: rgba(10, 16, 48, 0.72);
+  border: 2px solid var(--pink);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 0 30px rgba(255, 111, 181, 0.4);
+  color: #fff;
+  box-sizing: border-box;
+}
+h1 {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 26px;
+  background: linear-gradient(90deg, var(--pink), #9fd0ff, var(--green));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+input[type="text"], #name, #code {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--green);
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+#code { text-transform: uppercase; letter-spacing: 2px; }
+.card button {
+  width: 100%;
+  padding: 11px;
+  margin: 6px 0;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(180deg, var(--green), #2aa84a);
+  color: #06210f;
+  font-weight: 700;
+  font-size: 15px;
+}
+.card button.big {
+  background: linear-gradient(180deg, var(--pink), #d6428a);
+  color: #fff;
+  font-size: 18px;
+  padding: 14px;
+}
+.card button#browse { background: linear-gradient(180deg, #9fd0ff, var(--blue)); color: #fff; }
+.split { display: flex; gap: 8px; align-items: center; }
+.split button { flex: 1; width: auto; }
+.split input { flex: 1; margin-bottom: 0; }
+.check { font-size: 13px; white-space: nowrap; }
+#lobbies button {
+  background: rgba(91, 227, 107, 0.2);
+  border: 1px solid var(--green);
+  color: #fff;
+  font-weight: 500;
+}
+#status { min-height: 1.2em; text-align: center; color: #ffd6ef; font-size: 14px; margin: 8px 0 0; }
