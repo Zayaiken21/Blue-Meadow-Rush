@@ -10,7 +10,7 @@
   const T = 16;             // tile size (logical px)
   const VW = 480, VH = 240; // logical viewport = canvas size
   const STEP = 1000 / 60;   // fixed physics step
-  const SNAP_HZ = 30;       // host snapshots per second
+  const SNAP_HZ = 20;       // host snapshots per second (relays are shared, keep it modest)
   const INTERP_MS = 100;    // clients draw other players this far in the past (smooth)
   const INPUT_HEARTBEAT = 50;
 

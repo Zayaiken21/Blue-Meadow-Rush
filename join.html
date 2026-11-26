@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join my game · Blue Meadow Rush</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Tap to join my Blue Meadow Rush game. Bubble platforming with friends, free in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Blue Meadow Rush">
+<meta property="og:title" content="Join my game on Blue Meadow Rush">
+<meta property="og:description" content="Tap to jump in. Jump, shoot and pop with friends.">
+<meta name="theme-color" content="#2b3fd1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a1030; color: #fff; font-family: system-ui, -apple-system, sans-serif; }
+  body { display: grid; place-items: center; text-align: center; padding: 16px; box-sizing: border-box; }
+  h1 { margin: 0; font-size: 40px; color: #ff6fb5; }
+  a { display: inline-block; margin-top: 18px; background: #5be36b; color: #06210f; font-weight: 800; text-decoration: none; padding: 12px 26px; border-radius: 999px; font-size: 18px; }
+  p { color: #9fd0ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Blue Meadow Rush</h1>
+  <p id="msg">Taking you to the game…</p>
+  <a id="go" href="./">Join the game</a>
+</main>
+<script>
+  // Invite links look like join.html?r=ABCDE so chat apps show a preview; the game reads ?join=CODE.
+  var r = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  var target = './' + (r ? '?join=' + r : '');
+  document.getElementById('go').href = target;
+  if (!r) document.getElementById('msg').textContent = 'This invite is missing its game code. Open the game and pick a game from the list.';
+  else location.replace(target);
+</script>
+</body>
+</html>
