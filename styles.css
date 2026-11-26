@@ -16,74 +16,76 @@ html, body {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
-/* Game surface: fills the screen in landscape, letterboxed otherwise */
+/* Layout: the play area takes everything above the control bar, so controls never cover the floor */
 #wrap {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   background: var(--ink);
 }
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
 #game {
-  width: min(100vw, calc(100dvh * 2));
-  height: auto;
-  aspect-ratio: 2 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   image-rendering: pixelated;
   background: #000;
-  border-radius: 6px;
-  box-shadow: 0 0 40px rgba(255, 111, 181, 0.35);
 }
 
 #fs {
-  position: fixed;
+  position: absolute;
   top: max(8px, env(safe-area-inset-top));
   right: max(8px, env(safe-area-inset-right));
   z-index: 5;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.5);
-  background: rgba(43, 63, 209, 0.6);
+  background: rgba(43, 63, 209, 0.7);
   color: #fff;
   font-size: 18px;
   display: none;
 }
 body.playing #fs { display: block; }
 
-/* On-screen controls: shown on touch screens only */
-#hud-controls {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+/* Control bar: only on touch screens while playing */
+#controls {
   display: none;
+  flex: 0 0 auto;
   justify-content: space-between;
-  padding: 10px max(12px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom));
-  pointer-events: none;
-  z-index: 4;
+  align-items: center;
+  height: 128px;
+  box-sizing: border-box;
+  padding: 8px max(14px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #14205a, #0a1030);
+  border-top: 2px solid var(--pink);
 }
-body.playing #hud-controls { display: flex; }
-@media (hover: hover) and (pointer: fine) {
-  #hud-controls { display: none !important; }
+@media (hover: none) and (pointer: coarse) {
+  body.playing #controls { display: flex; }
 }
-.pad { display: flex; gap: 12px; }
-#hud-controls button {
-  pointer-events: auto;
-  width: 72px;
-  height: 72px;
+.pad { display: flex; gap: 14px; }
+#controls button {
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.7);
+  border: 3px solid rgba(255, 255, 255, 0.75);
   background: radial-gradient(circle at 35% 30%, #fff 0%, #ff9fd2 30%, #ff6fb5 55%, #b0186a 100%);
   color: #fff;
-  font-size: 24px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 28px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  touch-action: none;
 }
-#hud-controls button[data-key="jump"],
-#hud-controls button[data-key="shoot"] {
+#controls button.jump,
+#controls button.shoot {
   background: radial-gradient(circle at 35% 30%, #fff 0%, #9fd0ff 30%, #3d7bff 60%, #0c2a8a 100%);
 }
-#hud-controls button.on { transform: scale(0.93); filter: brightness(1.25); }
+#controls button.on { transform: scale(0.93); filter: brightness(1.25); }
 
 /* Rotate hint: phones held upright while playing */
 #rotate {
@@ -136,7 +138,7 @@ h1 {
   background-clip: text;
   color: transparent;
 }
-input[type="text"], #name, #code {
+#name, #code {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;

@@ -10,16 +10,18 @@
 </head>
 <body>
   <div id="wrap">
-    <canvas id="game" width="480" height="240"></canvas>
-    <button id="fs" title="Fullscreen">⛶</button>
-    <div id="hud-controls">
+    <div id="stage">
+      <canvas id="game" width="480" height="240"></canvas>
+      <button id="fs" title="Fullscreen">⛶</button>
+    </div>
+    <div id="controls">
       <div class="pad">
-        <button data-key="left">◀</button>
-        <button data-key="right">▶</button>
+        <button data-key="left" aria-label="Left">◀</button>
+        <button data-key="right" aria-label="Right">▶</button>
       </div>
       <div class="pad">
-        <button data-key="shoot">●</button>
-        <button data-key="jump">▲</button>
+        <button data-key="shoot" class="shoot" aria-label="Shoot">●</button>
+        <button data-key="jump" class="jump" aria-label="Jump">▲</button>
       </div>
     </div>
   </div>

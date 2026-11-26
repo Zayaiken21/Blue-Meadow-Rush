@@ -114,6 +114,10 @@
       tone(1760, 0.08, 'sine', 0.06, at(0.04));
     },
     jump() { tone(330, 0.12, 'triangle', 0.08); },
+    coin() {
+      tone(1568, 0.07, 'triangle', 0.08);
+      tone(2093, 0.1, 'triangle', 0.06, at(0.05));
+    },
     hurt() { tone(180, 0.35, 'sawtooth', 0.07); },
     win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.1, at(i * 0.12))); },
   };
