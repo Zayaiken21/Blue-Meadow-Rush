@@ -24,6 +24,8 @@
   const CLOCK_FRAMES = 10 * 60;   // clock bubble: +10 seconds
   const ITEM_KINDS = ['ice', 'clock', 'heart'];
   const ITEM_COLORS = { ice: '#9fe8ff', clock: '#ffd166', heart: '#ff6fb5' };
+  const HOLE_SPAWN_FRAMES = 4 * 60; // a power-up bubble floats out of each hole every 4 seconds
+  const FLOATER_LIFE = 15 * 60;     // ...and drifts away after 15 seconds if nobody grabs it
 
   const canvas = document.getElementById('game');
   // Arcade pixel font for the game screen (falls back to monospace until it loads)
@@ -142,6 +144,7 @@
   let spawn = { tx: 1, ty: 1 }, goal = null, enemySpawns = [];
   let coins = [], takenCoins = new Set(), decor = [];
   let items = [], takenItems = new Set();
+  let floaters = [], floaterSeq = 0, holes = [], holeTimer = 0; // power-up bubbles rising out of the holes
   let timer = STAGE_FRAMES;   // frames left in this stage (host decides, clients follow snapshots)
   let iceLeft = 0;            // frames of ice left (slows enemies)
   let players = [], enemies = [], bubbles = [], particles = [], bg = [], stars = [], events = [];
@@ -249,17 +252,17 @@
       }
     }
     if (!spawn) spawn = { tx: 1, ty: Math.max(1, H - 2) };
-    // Power-up bubbles: one every few platform tops, cycling ice, clock, heart.
-    // Built the same way on every device, so clients only need the taken list.
+    // Holes: gaps in the ground row. Power-up bubbles float out of them (see updateHoles).
     items = [];
     takenItems = new Set();
-    let n = 0;
-    for (let ty = 2; ty < H; ty++) {
-      for (let tx = 6; tx < W - 2; tx++) {
-        if (!solidAt(tx, ty) || solidAt(tx, ty - 1) || solidAt(tx, ty - 2)) continue;
-        if (++n % 7 !== 0) continue;
-        items.push({ kind: ITEM_KINDS[items.length % ITEM_KINDS.length], tx, ty: ty - 2, k: `i${tx},${ty}` });
-      }
+    holes = [];
+    floaters = []; holeTimer = 0;
+    const G = spawn.ty + 1;
+    for (let tx = 1; tx < W - 1; tx++) {
+      if (solidAt(tx, G)) continue;
+      const last = holes[holes.length - 1];
+      if (last && last.x1 === tx - 1) last.x1 = tx;
+      else holes.push({ x0: tx, x1: tx, row: G });
     }
   }
 
@@ -268,6 +271,7 @@
     bubbles = []; events = []; shake = 0; cam = { x: 0, y: 0 };
     takenCoins = new Set();
     takenItems = new Set();
+    floaters = []; holeTimer = 0;
     timer = STAGE_FRAMES; iceLeft = 0;
     state.reason = '';
     players = roster.map((r, i) => makePlayer(r.id, r.name, i, r.color));
@@ -412,7 +416,7 @@
       if (inp.shoot && !p.prev.shoot && p.cool === 0) fireBubble(p);
       collectCoins(p);
       collectItems(p);
-      if (p.y > H * T + 16) die(p);
+      if (p.y > H * T + 16) warp(p);
     }
     p.prev.jump = !!inp.jump;
     p.prev.shoot = !!inp.shoot;
@@ -431,21 +435,57 @@
     }
   }
 
-  // Power-up bubbles: ice slows enemies, clock adds time, heart adds a try
-  function collectItems(p) {
-    for (const it of items) {
-      if (takenItems.has(it.k)) continue;
-      const cx = it.tx * T + 8, cy = it.ty * T + 8;
-      if (Math.abs(cx - (p.x + p.w / 2)) > 18 || Math.abs(cy - (p.y + p.h / 2)) > 18) continue;
-      if (overlap(p, { x: cx - 8, y: cy - 8, w: 16, h: 16 })) {
-        takenItems.add(it.k);
-        if (it.kind === 'ice') iceLeft = ICE_FRAMES;
-        else if (it.kind === 'clock') timer += CLOCK_FRAMES;
-        else if (it.kind === 'heart') p.lives = Math.min(MAX_LIVES, p.lives + 1);
-        emit('coin', cx, cy, ITEM_COLORS[it.kind], 12, 1.8);
-        if (p.id === localId) buzz([10, 20, 10]);
+  // Pac-Man style: falling down a hole pops you out of the sky above the level. No life is lost.
+  function warp(p) {
+    emit('none', p.x + p.w / 2, H * T - 4, p.pal.mid, 18, 2);
+    p.y = -40; p.vy = 0; p.inv = 60;
+    p.x = clamp(p.x, 2, W * T - p.w - 2);
+  }
+
+  // Bubbles float out of the holes, one power-up inside each. They drift up and pop away.
+  function updateHoles() {
+    holeTimer++;
+    if (holeTimer % HOLE_SPAWN_FRAMES === 0) {
+      for (const h of holes) {
+        floaters.push({
+          id: ++floaterSeq, kind: ITEM_KINDS[floaterSeq % ITEM_KINDS.length],
+          x: (h.x0 + h.x1 + 1) / 2 * T, y: h.row * T - 6, life: 0, dead: false,
+        });
       }
     }
+    for (const f of floaters) {
+      f.life++;
+      f.y -= 0.45;
+      f.x += Math.sin(f.life * 0.06 + f.id) * 0.3;
+      if (f.life > FLOATER_LIFE || f.y < -24) f.dead = true;
+    }
+    floaters = floaters.filter(f => !f.dead);
+  }
+
+  // Power-up bubbles: ice slows enemies, clock adds time, heart adds a try
+  function collectItems(p) {
+    for (const f of floaters) {
+      if (f.dead) continue;
+      if (Math.hypot(f.x - (p.x + p.w / 2), f.y - (p.y + p.h / 2)) > 14) continue;
+      f.dead = true;
+      applyItem(f.kind, p, f.x, f.y);
+    }
+    floaters = floaters.filter(f => !f.dead);
+  }
+
+  function applyItem(kind, p, x, y) {
+    if (kind === 'ice') iceLeft = ICE_FRAMES;
+    else if (kind === 'clock') timer += CLOCK_FRAMES;
+    else if (kind === 'heart') p.lives = Math.min(MAX_LIVES, p.lives + 1);
+    emit('coin', x, y, ITEM_COLORS[kind], 12, 1.8);
+    if (p.id === localId) buzz([10, 20, 10]);
+  }
+
+  // Pause: solo pauses on the spot. In a room the host pauses for everyone (anyone can ask).
+  function togglePause() {
+    if (role === 'client') { Net.send({ t: 'send', to: 'host', data: { t: 'pause' } }); return; }
+    if (state.mode === 'play') state.mode = 'paused';
+    else if (state.mode === 'paused') state.mode = 'play';
   }
 
   function fireBubble(p) {
@@ -511,7 +551,7 @@
           if (!solidAt(Math.floor(ax / T), Math.floor((e.y + e.h + 2) / T))) e.dir *= -1;
         }
       }
-      if (e.y > H * T + 40) e.state = 'dead'; // fell out of the world
+      if (e.y > H * T + 40) { e.y = -40; e.vy = 0; } // Pac-Man style: falls out of a hole, comes back from the sky
       for (const p of players) {
         if (p.alive && p.inv === 0 && overlap(e, p)) die(p);
       }
@@ -660,6 +700,7 @@
     }
     timer--;
     if (iceLeft > 0) iceLeft--;
+    updateHoles();
     if (timer <= 0) {
       timer = 0;
       state.mode = 'over';
@@ -764,6 +805,7 @@
       goal,
       taken: [...takenCoins],
       titems: [...takenItems],
+      fl: floaters.map(f => ({ id: f.id, kind: f.kind, x: f.x, y: f.y })),
       players: players.map(p => ({
         id: p.id, name: p.name, pal: p.pal, x: p.x, y: p.y, vx: p.vx, vy: p.vy,
         facing: p.facing, alive: p.alive, inv: p.inv, lives: p.lives,
@@ -789,6 +831,7 @@
     goal = s.goal;
     takenCoins = new Set(s.taken || []);
     takenItems = new Set(s.titems || []);
+    floaters = s.fl || [];
     snapshotNow(s);
     lastSnap = s;
     const mine = s.players.find(p => p.id === localId);
@@ -1091,23 +1134,20 @@
     }
   }
 
-  // Power-up bubbles: a glass bubble with the item floating inside
+  // Power-up bubbles floating out of the holes: a glass bubble with the item inside
   function drawItems() {
-    for (const it of items) {
-      if (takenItems.has(it.k)) continue;
-      const cx = it.tx * T + 8, cy = it.ty * T + 8;
-      if (cx < cam.x - 24 || cx > cam.x + VW + 24) continue;
-      const bob = Math.sin(frame * 0.08 + it.tx) * 1.5;
-      const glow = ITEM_COLORS[it.kind];
+    for (const f of floaters) {
+      const cx = f.x, cy = f.y;
+      if (cx < cam.x - 24 || cx > cam.x + VW + 24 || cy < cam.y - 24 || cy > cam.y + VH + 24) continue;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = glow;
+      ctx.fillStyle = ITEM_COLORS[f.kind];
       ctx.globalAlpha = 0.25;
-      ctx.beginPath(); ctx.arc(cx, cy + bob, 13 + Math.sin(frame * 0.1 + it.tx) * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 13 + Math.sin(frame * 0.1 + f.id) * 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      drawBubble(cx, cy + bob, 10, frame, 0.9);
-      const img = sprite(it.kind);
-      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy + bob - img.height / 2));
+      drawBubble(cx, cy, 10, frame, 0.9);
+      const img = sprite(f.kind);
+      ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2));
     }
   }
 
@@ -1362,6 +1402,8 @@
       drawOverlay(state.reason === 'time' ? "TIME'S UP" : 'OUT OF TRIES', 'tap or press R to start again');
     } else if (state.mode === 'clear') {
       drawOverlay('STAGE CLEAR!', map.next ? 'tap or press R for the next stage' : 'tap or press R to play again');
+    } else if (state.mode === 'paused') {
+      drawOverlay('PAUSED', 'press P or tap to resume');
     } else if (state.mode === 'loading') drawOverlay('LOADING', '');
 
     // arcade finish: scanlines and a neon frame
@@ -1505,6 +1547,7 @@
     else if (role === 'host' && m.data) {
       if (m.data.t === 'in') remoteInputs[m.from] = { input: m.data.input || {}, t: performance.now() };
       else if (m.data.t === 'restart') restart();
+      else if (m.data.t === 'pause') togglePause();
     }
   });
   Net.on('hostLeft', () => returnToMenu('The host left the game.'));
@@ -1525,6 +1568,8 @@
   window.addEventListener('keydown', e => {
     if (!document.body.classList.contains('playing')) return;
     if (e.code === 'KeyR') { restart(); return; }
+    if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+    if (e.code === 'KeyQ' && state.mode === 'paused') { returnToMenu(''); return; }
     const k = KEYS[e.code];
     if (!k) return;
     e.preventDefault();
@@ -1547,9 +1592,16 @@
     btn.addEventListener('pointerleave', off);
   });
 
+  // Pause buttons (touch bar and desktop corner) and the menu button on the pause screen
+  document.querySelectorAll('.pause-btn').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
+  });
+  document.getElementById('quit').addEventListener('click', () => returnToMenu(''));
+
   canvas.addEventListener('pointerdown', () => {
     Music.unlock();
     if (state.mode === 'over' || state.mode === 'clear') restart();
+    else if (state.mode === 'paused') togglePause();
   });
 
   // Clients: send input the moment it changes, plus a heartbeat (not tied to frame rate)
@@ -1581,6 +1633,7 @@
     }
     updateParticles();
     shake *= 0.9;
+    document.body.classList.toggle('paused', state.mode === 'paused');
     render();
   }
 

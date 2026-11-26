@@ -15,12 +15,14 @@
   <div id="wrap">
     <div id="stage">
       <canvas id="game" width="480" height="240"></canvas>
+      <button class="pause-btn desk" aria-label="Pause">❚❚</button>
     </div>
     <div id="controls">
       <div class="pad">
         <button data-key="left" aria-label="Left">◀</button>
         <button data-key="right" aria-label="Right">▶</button>
       </div>
+      <button class="pause-btn touch" aria-label="Pause">❚❚</button>
       <div class="pad">
         <button data-key="shoot" class="shoot" aria-label="Shoot">●</button>
         <button data-key="jump" class="jump" aria-label="Jump">▲</button>
@@ -29,6 +31,7 @@
   </div>
 
   <div id="rotate">Turn your phone sideways to play</div>
+  <button id="quit" class="quit-btn">Back to menu</button>
 
   <div id="menu">
     <div class="bubbles" aria-hidden="true">

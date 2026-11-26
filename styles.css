@@ -253,6 +253,38 @@ h1 {
 #lobbies button { padding: 6px 8px; font-size: 13px; }
 #status { margin-top: 4px; }
 
+/* Pause: a round button on touch screens (in the control bar), a corner button on desktops */
+.pause-btn {
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  background: rgba(43, 63, 209, 0.85);
+  color: #fff;
+  font-size: 14px;
+  padding: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+#controls button.pause-btn { width: 60px; height: 60px; font-size: 18px; }
+.pause-btn.desk { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; z-index: 5; display: none; }
+@media (hover: hover) and (pointer: fine) {
+  body.playing .pause-btn.desk { display: block; }
+}
+.quit-btn {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 80%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 10px 18px;
+  border-radius: 14px;
+  border: 2px solid #fff;
+  background: linear-gradient(180deg, var(--pink), #d6428a);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+body.paused .quit-btn { display: block; }
+
 @media (orientation: landscape) and (min-width: 560px) {
   .card { width: min(94vw, 660px); }
   .cols { grid-template-columns: 1fr 1fr; }
