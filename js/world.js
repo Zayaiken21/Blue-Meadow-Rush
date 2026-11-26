@@ -92,6 +92,7 @@ function resetLevel() {
   bubbles = []; events = []; shake = 0; cam = { x: 0, y: 0 };
   takenCoins = new Set();
   floaters = []; holeTimer = 0;
+  stageTimer = STAGE_FRAMES;
   iceLeft = 0; chasing = false;
   state.reason = '';
   players = roster.map((r, i) => makePlayer(r.id, r.name, i, r.color));
@@ -105,6 +106,7 @@ function nextStage() {
     if (!map) return;
     enemies = enemySpawns.map((s, i) => makeEnemy(s.tx, s.ty, i));
     bubbles = []; events = [];
+    stageTimer = STAGE_FRAMES;
     iceLeft = 0; chasing = false; state.reason = '';
     players = roster.map((r, i) => {
       const k = keep.find(x => x.id === r.id) || { score: 0, lives: MAX_TRIES };

@@ -237,6 +237,7 @@
       lastHostSeen = Date.now();
       emitEv('relay', { from: m.f, data: d.data });
     } else if (d.t === 'hostLeft') {
+      leaveRoom(false); // the room is over: leave it here, not only in the game screen
       emitEv('hostLeft', {});
     }
   }

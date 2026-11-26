@@ -11,11 +11,12 @@ function makeSnap() {
     reason: state.reason,
     ch: chasing ? 1 : 0,
     ice: Math.round(iceLeft),
+    st: Math.round(stageTimer),
     goal: goal ? [goal.tx, goal.ty] : null,
     taken: [...takenCoins],
-    // players: [id, name, color, x, y, vx, vy, facing, alive, inv, lives, score, timer, timeOut, onGround]
+    // players: [id, name, color, x, y, vx, vy, facing, alive, inv, lives, score, timeOut, onGround]
     p: players.map(p => [p.id, p.name, p.color, round1(p.x), round1(p.y), round2(p.vx), round2(p.vy),
-      p.facing, p.alive ? 1 : 0, p.inv, p.lives, p.score, p.timer, p.timeOut ? 1 : 0, p.onGround ? 1 : 0]),
+      p.facing, p.alive ? 1 : 0, p.inv, p.lives, p.score, p.timeOut ? 1 : 0, p.onGround ? 1 : 0]),
     // enemies: [id, x, y, dir, trapped, chase, colour]
     e: enemies.map(e => [e.id, round1(e.x), round1(e.y), e.dir, e.state === 'trapped' ? 1 : 0,
       e.chase ? 1 : 0, e.ci]),
@@ -33,7 +34,7 @@ function decodeSnap(s) {
     players: s.p.map(a => ({
       id: a[0], name: a[1], color: a[2], pal: PALETTE[a[2] % PALETTE.length],
       x: a[3], y: a[4], vx: a[5], vy: a[6], facing: a[7], alive: !!a[8], inv: a[9],
-      lives: a[10], score: a[11], timer: a[12], timeOut: !!a[13], onGround: !!a[14], w: 14, h: 16,
+      lives: a[10], score: a[11], timeOut: !!a[12], onGround: !!a[13], w: 14, h: 16,
     })),
     enemies: s.e.map(a => ({
       id: a[0], x: a[1], y: a[2], w: 12, h: 12, dir: a[3],
@@ -55,6 +56,7 @@ function applySnap(s) {
   setChaseAudio(s.ch === 1);
   setMode(s.mode, s.reason || '');
   iceLeft = s.ice || 0;
+  stageTimer = s.st || 0;
   goal = s.goal ? { tx: s.goal[0], ty: s.goal[1] } : null;
   takenCoins = new Set(s.taken || []);
 
@@ -142,6 +144,6 @@ function reconcileMe(sp) {
   if (wasAlive && !sp.alive) impact(sp.x + sp.w / 2, sp.y + sp.h / 2, 14);
   Object.assign(me, {
     alive: sp.alive, inv: sp.inv, lives: sp.lives, score: sp.score, pal: sp.pal,
-    name: sp.name, color: sp.color, timer: sp.timer, timeOut: sp.timeOut,
+    name: sp.name, color: sp.color, timeOut: sp.timeOut,
   });
 }

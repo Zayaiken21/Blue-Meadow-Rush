@@ -9,7 +9,7 @@ function makePlayer(id, name, slot, color = 0) {
     id, name, color: color | 0, pal: PALETTE[(color | 0) % PALETTE.length],
     x: 0, y: 0, w: 14, h: 16, vx: 0, vy: 0,
     onGround: false, facing: 1, cool: 0, inv: 120,
-    lives: MAX_TRIES, score: 0, timer: STAGE_FRAMES, timeOut: false,
+    lives: MAX_TRIES, score: 0, timeOut: false,
     alive: true, respawn: 0, coyote: 0, jumpBuf: 0,
     prev: { jump: false, shoot: false },
   };
@@ -136,7 +136,7 @@ function collectItems(p) {
 
 function applyItem(kind, p, x, y) {
   if (kind === 'ice') iceLeft = ICE_FRAMES;                          // slows every enemy
-  else if (kind === 'clock') p.timer += CLOCK_FRAMES;                // only this player's clock
+  else if (kind === 'clock') stageTimer += CLOCK_FRAMES;             // adds to the shared stage clock
   else if (kind === 'heart') p.lives = Math.min(MAX_LIVES, p.lives + 1);
   emit(kind, x, y, ITEM_COLORS[kind], 12, 1.8);
   if (p.id === localId) buzz([10, 20, 10]);
@@ -370,16 +370,16 @@ function tick() {
   if (iceLeft > 0) iceLeft--;
   updateFloaters();
 
-  // Every player's own clock
-  for (const p of players) {
-    if (!p.alive || p.timeOut) continue;
-    p.timer--;
-    if (p.timer <= 0) {
-      p.timer = 0; p.alive = false; p.timeOut = true; p.lives = 0;
+  // One clock for the whole stage. When it runs out, everyone is out of time.
+  if (stageTimer > 0) stageTimer--;
+  if (stageTimer <= 0) {
+    for (const p of players) {
+      if (!p.alive || p.timeOut) continue;
+      p.alive = false; p.timeOut = true; p.lives = 0;
       emit('timeup', p.x + p.w / 2, p.y + p.h / 2, p.pal.mid, 24, 2.5);
     }
   }
-  setChaseAudio(players.some(p => p.alive && p.timer <= CHASE_FRAMES));
+  setChaseAudio(stageTimer <= CHASE_FRAMES);
 
   for (const p of players) {
     if (p.alive) {

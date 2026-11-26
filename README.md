@@ -23,12 +23,12 @@ Open the game and tap **Play solo**. No connection needed.
 
 ## Rules
 - Each player starts a stage with 3 tries (hearts). Lose them all and it's game over: tap or press R to start again from the first stage.
-- Each player has their own 90-second clock on every stage. When any player is down to 30 seconds, every enemy starts chasing the nearest player, across any platform.
-- Power-up bubbles: **ice** slows the enemies for 6 seconds, **clock** adds 10 seconds to the player who grabs it (only their clock), **heart** adds a try.
+- Each stage has one 90-second clock, shown at the top right and shared by everyone. When it is down to 30 seconds, every enemy starts chasing the nearest player, across any platform.
+- Power-up bubbles: **ice** slows the enemies for 6 seconds, **clock** adds 10 seconds to the shared clock, **heart** adds a try.
 - Power-up bubbles come out of the holes in the floor, travel along the floor, then float up at random spots. A map can change how often they come out, how far they travel and which ones appear (a `bubbles` block in its JSON).
 - Bubbles inflate as they appear, and their colours drift through pink, royal blue and green.
 - Pac-Man style: falling down a hole pops you back out of the sky above the level. No life is lost. Enemies do the same.
-- Pause with **P**, **Esc** or the ❚❚ button. In a room the host pauses for everyone. **Q** (or **Back to menu**) leaves.
+- Pause with **P**, **Esc** or the ❚❚ button at the top right. In a room the host pauses for everyone. **Q** (or **Back to menu**) leaves.
 
 ## Controls
 

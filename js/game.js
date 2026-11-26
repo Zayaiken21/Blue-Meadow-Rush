@@ -41,15 +41,19 @@ document.querySelectorAll('#controls [data-key]').forEach(btn => {
   btn.addEventListener('pointerleave', off);
 });
 
-// Pause buttons (touch bar and desktop corner) and the menu button on the pause screen
-document.querySelectorAll('.pause-btn').forEach(b => {
-  b.addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
-});
+// The menu button on the pause screen
 document.getElementById('quit').addEventListener('click', () => returnToMenu(''));
 
 // Tap the game: start again after the end, or resume from pause
-canvas.addEventListener('pointerdown', () => {
+canvas.addEventListener('pointerdown', e => {
   Music.unlock();
+  // The pause button is drawn in the top-right corner of the game
+  if (state.mode === 'play' || state.mode === 'paused') {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height;
+    const pb = PAUSE_BOX;
+    if (x >= pb.x && x <= pb.x + pb.w && y >= pb.y && y <= pb.y + pb.h) { togglePause(); return; }
+  }
   if (state.mode === 'over' || state.mode === 'clear') restart();
   else if (state.mode === 'paused') togglePause();
 });

@@ -464,6 +464,8 @@ function drawParticles() {
 }
 
 // ---------- HUD ----------
+// The pause button sits at the top right, just left of the clock. game.js reads this box to see if a tap hit it.
+const PAUSE_BOX = { x: VW - 38, y: 6, w: 32, h: 22 };
 // Small glass pill used by the HUD
 function pill(x, y, w, h, stroke = 'rgba(255,111,181,0.75)') {
   rrect(x, y, w, h, h / 2);
@@ -477,7 +479,6 @@ function pill(x, y, w, h, stroke = 'rgba(255,111,181,0.75)') {
 function drawHUD() {
   const me2 = role === 'client' ? me : findPlayer(localId);
   const lives = me2 ? me2.lives : 0;
-  const myTimer = me2 ? me2.timer : STAGE_FRAMES;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
@@ -508,16 +509,24 @@ function drawHUD() {
     ctx.fillText(`ICE ${Math.ceil(iceLeft / 60)}s`, 16, 68);
   }
 
-  // my own clock (top right): pulses red once I'm down to the last 30 seconds
-  const tlabel = fmtTime(myTimer);
+  // the one stage clock (top right): pulses red in the last 30 seconds
+  const tlabel = fmtTime(stageTimer);
   ctx.font = 'bold 12px "Press Start 2P", monospace';
   const tw = ctx.measureText(tlabel).width + 34;
-  const urgent = myTimer <= CHASE_FRAMES;
+  const urgent = stageTimer <= CHASE_FRAMES;
   const pulse = 0.5 + 0.5 * Math.sin(frame * 0.2);
-  pill(VW - 6 - tw, 6, tw, 22, urgent ? `rgba(255,79,109,${0.5 + 0.5 * pulse})` : 'rgba(255,111,181,0.75)');
-  ctx.drawImage(sprite('clock'), VW - 6 - tw + 7, 11);
+  const tx0 = PAUSE_BOX.x - 6 - tw;
+  pill(tx0, 6, tw, 22, urgent ? `rgba(255,79,109,${0.5 + 0.5 * pulse})` : 'rgba(255,111,181,0.75)');
+  ctx.drawImage(sprite('clock'), tx0 + 7, 11);
   ctx.fillStyle = urgent ? `rgb(255,${Math.round(120 + 100 * pulse)},${Math.round(140 + 60 * pulse)})` : '#fff';
-  ctx.fillText(tlabel, VW - 6 - tw + 24, 17.5);
+  ctx.fillText(tlabel, tx0 + 24, 17.5);
+
+  // pause button (top right)
+  const pb = PAUSE_BOX;
+  pill(pb.x, pb.y, pb.w, pb.h, 'rgba(255,255,255,0.8)');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(pb.x + 10, pb.y + 5, 4, 12);
+  ctx.fillRect(pb.x + 18, pb.y + 5, 4, 12);
 
   // map name (top centre)
   const label = ((map && map.name) || '').toUpperCase();
@@ -546,27 +555,6 @@ function drawHUD() {
     ctx.fillText(`ROOM ${state.code}`, VW - 6 - cw / 2, 44);
   }
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-}
-
-// Multiplayer: everyone's own clock, bottom left
-function drawRoster() {
-  if (role === 'solo' || !players.length) return;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  const rows = players.slice(0, 4);
-  rows.forEach((p, i) => {
-    const y = VH - 8 - (rows.length - i) * 18;
-    const value = p.timeOut ? 'OUT' : (!p.alive && p.lives <= 0 ? 'X' : fmtTime(p.timer));
-    const text = `${p.name.slice(0, 8)} ${value}`;
-    ctx.font = 'bold 8px "Press Start 2P", monospace';
-    const w = ctx.measureText(text).width + 30;
-    pill(6, y, w, 16, p.pal.mid);
-    ctx.fillStyle = p.pal.mid;
-    ctx.beginPath(); ctx.arc(15, y + 8, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillText(text, 24, y + 9);
-  });
   ctx.textBaseline = 'top';
 }
 
@@ -632,7 +620,6 @@ function render() {
   ctx.fillRect(0, 0, VW, VH);
 
   drawHUD();
-  drawRoster();
   if (state.mode === 'over') {
     drawOverlay(state.reason === 'time' ? "TIME'S UP" : 'OUT OF TRIES', 'tap or press R to start again');
   } else if (state.mode === 'clear') {

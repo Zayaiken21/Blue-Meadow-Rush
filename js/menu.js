@@ -163,4 +163,9 @@ Net.on('relay', m => {
   }
 });
 Net.on('hostLeft', () => returnToMenu('The host left the game.'));
+
+// Closing the tab or app: the host tells everyone the game is over, and clears it from the public list
+window.addEventListener('pagehide', () => {
+  if (role === 'host' || role === 'client') Net.close();
+});
 Net.on('disconnect', () => { if (role !== 'solo') returnToMenu('Lost connection to the server.'); });

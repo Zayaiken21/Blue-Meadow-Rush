@@ -17,6 +17,7 @@ let players = [], enemies = [], bubbles = [], particles = [], bg = [], stars = [
 let me = null;              // client: my predicted bubble
 let remoteInputs = {};      // host: {id: {input, t}}
 let cam = { x: 0, y: 0 }, shake = 0, frame = 0, acc = 0, last = 0, bubbleSeq = 0;
+let stageTimer = STAGE_FRAMES; // one clock for the whole stage, shared by everyone: frames left
 let iceLeft = 0;            // frames of ice left
 let chasing = false;        // enemies are chasing (someone is down to 30 seconds)
 
